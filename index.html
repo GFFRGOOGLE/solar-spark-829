@@ -72,6 +72,7 @@ button:hover,.next:hover{transform:translateY(-2px)}
 .qr-grid{display:grid;grid-template-columns:repeat(2,1fr);width:min(240px,70vw);margin:12px auto;background:#fff;padding:8px;border-radius:14px;overflow:hidden}
 .qr-tile{display:block;width:100%;height:auto;cursor:pointer;border:2px solid transparent}
 .qr-tile.sel{border-color:var(--accent)}
+.mem-show{font-size:clamp(2rem,10vw,4rem);font-weight:800;letter-spacing:.25em;text-align:center;padding:18px 8px;color:var(--accent2)}
 @media(max-width:520px){.choice-grid{grid-template-columns:1fr}}
 
 </style>
@@ -102,9 +103,10 @@ button:hover,.next:hover{transform:translateY(-2px)}
 </main>
 <script>
 (function(){
-  var TASKS = [{"type": "text", "q": "Сколько будет 14 × 11 + 19 − 4?", "hint": "Сначала умножение, потом сложение и вычитание.", "answers": ["169"]}, {"type": "choice", "q": "Что больше: 24 × 5 + 24 или 10 × 13 − 14?", "hint": "Посчитай оба выражения.", "options": [{"text": "144", "ok": true}, {"text": "116", "ok": false}, {"text": "Равны", "ok": false}]}, {"type": "order", "q": "Собери слово из перемешанных букв.", "hint": "Первая буква: В", "word": "вдохновение", "answers": ["вдохновение"]}];
+  var TASKS = [{"type": "text", "q": "Расшифруй слово (А=1, Б=2, ... Я=33): 19-1-10-14-1", "hint": "Считай буквы по алфавиту. Первая буква: Т", "answers": ["тайна"]}, {"type": "choice", "q": "Какое число должно быть следующим: 3, 7, 11, 15, ...?", "hint": "Найди разницу между соседними числами.", "options": [{"text": "20", "ok": false}, {"text": "21", "ok": false}, {"text": "18", "ok": false}, {"text": "19", "ok": true}]}, {"type": "memory", "q": "Запомни код и введи его.", "hint": "Первая цифра: 7", "value": "7259", "answers": ["7259"]}, {"type": "sequence", "q": "Нажми на числа по порядку — от меньшего к большему.", "hint": "Сначала найди самое маленькое число.", "numbers": [18, 90, 62, 24, 12, 76]}, {"type": "order", "q": "Собери слово из перемешанных букв.", "hint": "Первая буква: В", "word": "волшебство", "answers": ["волшебство"]}];
   var current = Math.floor(Math.random() * TASKS.length);
   var wrong = 0;
+  var memReady = false;
   var form = document.getElementById('quiz');
   var box = document.getElementById('taskBox');
   var error = document.getElementById('error');
@@ -141,9 +143,21 @@ button:hover,.next:hover{transform:translateY(-2px)}
     hint.hidden = true;
     error.textContent = '';
     box.innerHTML = '';
+    memReady = false;
     checkBtn.style.display = 'inline-flex';
     if (t.type === 'text') {
       box.innerHTML = '<label for="answer">Твой ответ</label><input id="answer" name="answer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Напиши ответ..." required>';
+    } else if (t.type === 'memory') {
+      box.innerHTML = '<label>Запомни код</label><div class="mem-show" id="memShow"></div><input id="answer" name="answer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Введи код..." style="display:none">';
+      var mshow = document.getElementById('memShow');
+      mshow.textContent = t.value;
+      setTimeout(function() {
+        if (TASKS[current] !== t) return;
+        mshow.textContent = '';
+        var mi = document.getElementById('answer');
+        if (mi) { mi.style.display = 'block'; mi.focus(); }
+        memReady = true;
+      }, 2200);
     } else if (t.type === 'choice') {
       box.innerHTML = '<label>Выбери вариант ответа</label>' + optionButtons(t);
       checkBtn.style.display = 'none';
@@ -160,6 +174,15 @@ button:hover,.next:hover{transform:translateY(-2px)}
       for(var n=0;n<letters.length;n++){(function(ch){var b=document.createElement('button');b.type='button';b.className='letter-btn';b.textContent=ch;b.addEventListener('click',function(){if(b.disabled)return;b.disabled=true;chosen.push(ch);draw();});lb.appendChild(b);})(letters[n]);}
       draw();
       checkBtn.addEventListener('click', function(e){e.preventDefault();if(chosen.length!==letters.length){error.textContent='Собери все буквы.';return;}if(t.answers.indexOf(norm(chosen.join('')))!==-1)win();else fail('Пока не то.');}, {once:true});
+    } else if (t.type === 'sequence') {
+      box.innerHTML = '<label>Нажми на числа по порядку</label><div class="choice-grid" id="seqGrid"></div>';
+      checkBtn.style.display = 'none';
+      var sorted = t.numbers.slice().sort(function(a,b){return a-b;});
+      var shown = t.numbers.slice();
+      for(var u=shown.length-1;u>0;u--){var v=Math.floor(Math.random()*(u+1));var w=shown[u];shown[u]=shown[v];shown[v]=w;}
+      var clickedCount=0;
+      var gridSeq=document.getElementById('seqGrid');
+      for(var z=0;z<shown.length;z++){(function(val){var btn=document.createElement('button');btn.type='button';btn.className='choice-btn';btn.textContent=val;btn.addEventListener('click',function(){if(btn.disabled)return;if(val===sorted[clickedCount]){clickedCount++;btn.disabled=true;if(clickedCount===sorted.length)win();}else{fail('Порядок неверный.');}});gridSeq.appendChild(btn);})(shown[z]);}
     } else if (t.type === 'qr') {
       box.innerHTML = '<label>Собери QR-код</label><div class="qr-grid" id="qrGrid"></div>';
       checkBtn.style.display = 'none';
@@ -174,7 +197,8 @@ button:hover,.next:hover{transform:translateY(-2px)}
   form.addEventListener('submit', function(e){
     e.preventDefault();
     var t = TASKS[current];
-    if (t.type !== 'text') return;
+    if (t.type !== 'text' && t.type !== 'memory') return;
+    if (t.type === 'memory' && !memReady) { error.textContent = 'Подожди, код ещё виден.'; return; }
     var input = document.getElementById('answer');
     var val = norm(input ? input.value : '');
     if(!val){error.textContent='Напиши ответ.';return;}
