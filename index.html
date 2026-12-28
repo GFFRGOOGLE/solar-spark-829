@@ -64,6 +64,10 @@ button:hover,.next:hover{transform:translateY(-2px)}
 .choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 4px}
 .choice-btn{width:100%;justify-content:center;min-height:56px;border-radius:18px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.22);color:var(--text);font:inherit;font-weight:700;cursor:pointer}
 .choice-btn:hover{border-color:var(--accent)}
+.choice-btn.selected{background:var(--accent);color:#1a1018;border-color:var(--accent);opacity:1}
+.choice-btn:disabled{opacity:.5}
+.choice-btn.selected:disabled{opacity:1}
+.attempts{margin:12px 0 0;font-size:.9rem;color:var(--muted);text-align:center}
 .order-slots{display:flex;flex-wrap:wrap;gap:8px;min-height:58px;padding:10px;border:1px dashed rgba(255,255,255,.25);border-radius:16px;background:rgba(0,0,0,.16)}
 .order-slot{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.22);font-weight:800;font-size:1.2rem}
 .order-slot.filled{background:var(--accent);color:#1a1018}
@@ -89,6 +93,7 @@ button:hover,.next:hover{transform:translateY(-2px)}
       <div id="taskBox"></div>
       <div class="actions"><button class="primary" id="checkBtn" type="submit">Проверить</button><button class="ghost" id="hintBtn" type="button">Подсказка</button></div>
       <p class="hint" id="hint" hidden></p>
+      <p class="attempts" id="attempts"></p>
       <p class="error" id="error" aria-live="polite"></p>
     </form>
     <div class="success" id="success" hidden>
@@ -110,11 +115,13 @@ button:hover,.next:hover{transform:translateY(-2px)}
   var form = document.getElementById('quiz');
   var box = document.getElementById('taskBox');
   var error = document.getElementById('error');
+  var attempts = document.getElementById('attempts');
   var hint = document.getElementById('hint');
   var hintBtn = document.getElementById('hintBtn');
   var checkBtn = document.getElementById('checkBtn');
   var success = document.getElementById('success');
   function norm(v){ return String(v).toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]/g,''); }
+  function updateAttempts(){ attempts.textContent = 'Попыток: 3 · осталось: ' + Math.max(0, 3 - wrong); }
   function win(){ error.textContent=''; form.hidden=true; success.hidden=false; success.scrollIntoView({behavior:'smooth',block:'center'}); }
   function fail(msg){
     wrong++;
@@ -124,9 +131,10 @@ button:hover,.next:hover{transform:translateY(-2px)}
       while (next === current && TASKS.length > 1) next = Math.floor(Math.random() * TASKS.length);
       current = next;
       render();
-      error.textContent = 'Задание изменилось. Попробуй новое.';
+      error.textContent = 'Задание изменилось.';
     } else {
-      error.textContent = msg + ' Осталось попыток: ' + (3 - wrong) + '.';
+      error.textContent = msg;
+      updateAttempts();
     }
   }
   function optionButtons(t){
@@ -142,7 +150,9 @@ button:hover,.next:hover{transform:translateY(-2px)}
     hint.textContent = t.hint || '';
     hint.hidden = true;
     error.textContent = '';
+    updateAttempts();
     box.innerHTML = '';
+    checkBtn.onclick = null;
     memReady = false;
     checkBtn.style.display = 'inline-flex';
     if (t.type === 'text') {
@@ -173,7 +183,7 @@ button:hover,.next:hover{transform:translateY(-2px)}
       function draw(){var h='';for(var q=0;q<t.word.length;q++){var ch=chosen[q]||'';h+='<span class="order-slot '+(ch?'filled':'')+'">'+ch+'</span>';}slots.innerHTML=h;}
       for(var n=0;n<letters.length;n++){(function(ch){var b=document.createElement('button');b.type='button';b.className='letter-btn';b.textContent=ch;b.addEventListener('click',function(){if(b.disabled)return;b.disabled=true;chosen.push(ch);draw();});lb.appendChild(b);})(letters[n]);}
       draw();
-      checkBtn.addEventListener('click', function(e){e.preventDefault();if(chosen.length!==letters.length){error.textContent='Собери все буквы.';return;}if(t.answers.indexOf(norm(chosen.join('')))!==-1)win();else fail('Пока не то.');}, {once:true});
+      checkBtn.onclick = function(e){e.preventDefault();if(chosen.length!==letters.length){error.textContent='Собери все буквы.';return;}if(t.answers.indexOf(norm(chosen.join('')))!==-1)win();else fail('Пока не то.');};
     } else if (t.type === 'sequence') {
       box.innerHTML = '<label>Нажми на числа по порядку</label><div class="choice-grid" id="seqGrid"></div>';
       checkBtn.style.display = 'none';
@@ -182,7 +192,12 @@ button:hover,.next:hover{transform:translateY(-2px)}
       for(var u=shown.length-1;u>0;u--){var v=Math.floor(Math.random()*(u+1));var w=shown[u];shown[u]=shown[v];shown[v]=w;}
       var clickedCount=0;
       var gridSeq=document.getElementById('seqGrid');
-      for(var z=0;z<shown.length;z++){(function(val){var btn=document.createElement('button');btn.type='button';btn.className='choice-btn';btn.textContent=val;btn.addEventListener('click',function(){if(btn.disabled)return;if(val===sorted[clickedCount]){clickedCount++;btn.disabled=true;if(clickedCount===sorted.length)win();}else{fail('Порядок неверный.');}});gridSeq.appendChild(btn);})(shown[z]);}
+      function resetSeq(){
+        clickedCount=0;
+        var all=gridSeq.querySelectorAll('.choice-btn');
+        for(var r=0;r<all.length;r++){all[r].disabled=false;all[r].classList.remove('selected');}
+      }
+      for(var z=0;z<shown.length;z++){(function(val){var btn=document.createElement('button');btn.type='button';btn.className='choice-btn';btn.textContent=val;btn.addEventListener('click',function(){if(btn.disabled)return;if(val===sorted[clickedCount]){clickedCount++;btn.disabled=true;btn.classList.add('selected');if(clickedCount===sorted.length)win();}else{resetSeq();fail('Неверный порядок. Начни заново.');}});gridSeq.appendChild(btn);})(shown[z]);}
     } else if (t.type === 'qr') {
       box.innerHTML = '<label>Собери QR-код</label><div class="qr-grid" id="qrGrid"></div>';
       checkBtn.style.display = 'none';
